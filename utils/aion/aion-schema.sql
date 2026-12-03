@@ -18,8 +18,12 @@ CREATE TABLE IF NOT EXISTS odyle_reminders (
     PRIMARY KEY (character, hours)
 );
 
--- 3. The current season and ends_at (unix seconds).
-CREATE TABLE IF NOT EXISTS season (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    ends_at INTEGER NOT NULL
+-- 3. Settings as key/value pairs. Current configs used:
+--    season_end_time: unix seconds, set by /odyle update-season.
+--    cubes_per_run / cubes_per_run_mem: cubes opened per dungeon run without / with membership.
+CREATE TABLE IF NOT EXISTS config (
+    key TEXT PRIMARY KEY,
+    value NOT NULL
 );
+-- Defaults for a new database. OR IGNORE: a value that is already set is never overwritten.
+INSERT OR IGNORE INTO config (key, value) VALUES ('cubes_per_run', 2), ('cubes_per_run_mem', 3);

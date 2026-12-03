@@ -7,7 +7,7 @@ import { dataDir, prepare } from "../db/db.ts";
 import logger from "../logger.ts";
 
 /**
- * Aion 2 database (characters, reminders, season).
+ * Aion 2 database (characters, reminders, config).
  */
 export const aionDb = new Database(join(dataDir, "aion.db"), { create: true, strict: true });
 aionDb.run("PRAGMA foreign_keys = ON");
@@ -16,8 +16,8 @@ aionDb.run(readFileSync(join(import.meta.dirname, "aion-schema.sql"), "utf8"));
 const TICK = 3 * 3600;
 const OFFSET = 3600; // recharges happen at 01:00, 04:00, 07:00... UTC
 const PER_TICK = 15;
-export const BONUS_CAP = 2000;
 const ENERGY_COST_PER_RUN = 40;
+export const BONUS_CAP = 2000;
 export const LARGE_REFILL_AMOUNT = 40;
 export const SMALL_REFILL_AMOUNT = 10;
 
@@ -57,13 +57,16 @@ export function overcapTime(c: Character, now = nowSec()) {
   return at > now ? at : null;
 }
 
+/** A value from the config table, or undefined if it isn't set. */
+const getConfig = (key: string) => prepare(aionDb, "SELECT value FROM config WHERE key = ?").get(key)?.value;
+
 /**
  * Runs needed to use every refill before the season ends, or null if no season is running.
- * Assumes `ENERGY_COST_PER_RUN` energy per box. Members can open two per run.
+ * Each cube opened costs `ENERGY_COST_PER_RUN`; how many cubes a run opens comes from config.
  * `runs`: if done right now. `perDay`: steady pace that also spends the energy recharged meanwhile.
  */
 export function refillRuns(c: Character, now = nowSec()) {
-  const end: number | undefined = prepare(aionDb, "SELECT ends_at FROM season").get()?.ends_at;
+  const end: number | undefined = getConfig("season_end_time");
   if (!end || end <= now) {
     return null;
   }
@@ -72,7 +75,7 @@ export function refillRuns(c: Character, now = nowSec()) {
   if (excess <= 0) {
     return { end, runs: 0, perDay: 0 };
   }
-  const cost = ENERGY_COST_PER_RUN * (c.member ? 2 : 1);
+  const cost = ENERGY_COST_PER_RUN * getConfig(c.member ? "cubes_per_run_mem" : "cubes_per_run");
   const energy = currentEnergy(c, now) + excess; // regular energy is always spent before bonus
   const recharge = PER_TICK * (tickIndex(end) - tickIndex(now));
   const perDay = (energy + recharge) / cost / ((end - now) / 86400);
@@ -109,7 +112,7 @@ export function updateCharacter(c: Character, energy: number, changes: Partial<C
 }
 
 export const setSeasonEnd = (endsAt: number) =>
-  prepare(aionDb, "INSERT OR REPLACE INTO season (id, ends_at) VALUES (1, ?)").run(endsAt);
+  prepare(aionDb, "INSERT OR REPLACE INTO config (key, value) VALUES ('season_end_time', ?)").run(endsAt);
 
 /** Returns false if a reminder with this lead time already exists. */
 export const addReminder = (name: string, hours: number) =>
