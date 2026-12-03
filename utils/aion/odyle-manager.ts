@@ -58,7 +58,11 @@ export function overcapTime(c: Character, now = nowSec()) {
 }
 
 /** A value from the config table, or undefined if it isn't set. */
-const getConfig = (key: string) => prepare(aionDb, "SELECT value FROM config WHERE key = ?").get(key)?.value;
+export const getConfig = (key: string) => prepare(aionDb, "SELECT value FROM config WHERE key = ?").get(key)?.value;
+
+/** Saves a config value as given. */
+export const setConfig = (key: string, value: string | number) =>
+  prepare(aionDb, "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)").run(key, value);
 
 /**
  * Runs needed to use every refill before the season ends, or null if no season is running.
@@ -66,7 +70,7 @@ const getConfig = (key: string) => prepare(aionDb, "SELECT value FROM config WHE
  * `runs`: if done right now. `perDay`: steady pace that also spends the energy recharged meanwhile.
  */
 export function refillRuns(c: Character, now = nowSec()) {
-  const end: number | undefined = getConfig("season_end_time");
+  const end = Number(getConfig("season_end_time")); // NaN when unset
   if (!end || end <= now) {
     return null;
   }
@@ -75,7 +79,7 @@ export function refillRuns(c: Character, now = nowSec()) {
   if (excess <= 0) {
     return { end, runs: 0, perDay: 0 };
   }
-  const cost = ENERGY_COST_PER_RUN * getConfig(c.member ? "cubes_per_run_mem" : "cubes_per_run");
+  const cost = ENERGY_COST_PER_RUN * Number(getConfig(c.member ? "cubes_per_run_mem" : "cubes_per_run"));
   const energy = currentEnergy(c, now) + excess; // regular energy is always spent before bonus
   const recharge = PER_TICK * (tickIndex(end) - tickIndex(now));
   const perDay = (energy + recharge) / cost / ((end - now) / 86400);
@@ -111,8 +115,7 @@ export function updateCharacter(c: Character, energy: number, changes: Partial<C
   ).run(energy, nowSec(), member, bonus, large_refills, small_refills, c.name);
 }
 
-export const setSeasonEnd = (endsAt: number) =>
-  prepare(aionDb, "INSERT OR REPLACE INTO config (key, value) VALUES ('season_end_time', ?)").run(endsAt);
+export const setSeasonEnd = (endsAt: number) => setConfig("season_end_time", endsAt);
 
 /** Returns false if a reminder with this lead time already exists. */
 export const addReminder = (name: string, hours: number) =>

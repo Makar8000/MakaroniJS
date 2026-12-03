@@ -7,12 +7,14 @@ import {
   capOf,
   currentEnergy,
   getAllCharacters,
+  getConfig,
   getUserCharacters,
   LARGE_REFILL_AMOUNT,
   nowSec,
   removeCharacter,
   removeReminders,
   SMALL_REFILL_AMOUNT,
+  setConfig,
   setSeasonEnd,
   updateCharacter,
 } from "../../../utils/aion/odyle-manager.ts";
@@ -135,6 +137,13 @@ export default {
             .setDescription("Season end as a Unix Timestamp (Seconds). https://hammertime.cyou/")
             .setRequired(true),
         ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("config")
+        .setDescription("Set any config value (admin only).")
+        .addStringOption((o) => o.setName("key").setDescription("Config key, e.g. cubes_per_run").setRequired(true))
+        .addStringOption((o) => o.setName("value").setDescription("New value").setRequired(true)),
     ),
 
   async execute(interaction) {
@@ -227,6 +236,15 @@ export default {
         }
         setSeasonEnd(time);
         await reply(`The season now ends <t:${time}:F> (<t:${time}:R>).`);
+      } else if (sub === "config") {
+        if (!config.users.admins.includes(interaction.user.id)) {
+          throw new UserError("You do not have permission to run this command.");
+        }
+        const key = interaction.options.getString("key", true);
+        const value = interaction.options.getString("value", true);
+        const old = getConfig(key);
+        setConfig(key, value);
+        await reply(`Set \`${key}\` to \`${value}\` (${old === undefined ? "new key" : `was \`${old}\``}).`);
       }
     } catch (error) {
       if (error instanceof UserError) {
